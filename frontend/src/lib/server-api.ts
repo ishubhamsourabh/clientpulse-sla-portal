@@ -2,11 +2,15 @@ import { cookies } from 'next/headers';
 import { UserProfile } from './types';
 
 function getInternalApiBaseUrl(): string {
-  const raw =
+  const publicUrl = process.env.NEXT_PUBLIC_API_URL;
+  const absolutePublicUrl =
+    publicUrl && /^https?:\/\//i.test(publicUrl) ? publicUrl : undefined;
+  const raw = (
     process.env.INTERNAL_API_URL ||
-    process.env.NEXT_PUBLIC_API_URL ||
-    'http://localhost:4000/api';
-  return raw.replace(/\/$/, '');
+    absolutePublicUrl ||
+    'https://clientpulse-api-9ru7.onrender.com/api'
+  ).replace(/\/+$/, '');
+  return raw.endsWith('/api') ? raw : `${raw}/api`;
 }
 
 export async function serverApiFetch<T>(path: string): Promise<T | null> {
