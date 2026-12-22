@@ -1,0 +1,118 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  ADMIN
+  MANAGER
+  CLIENT
+}
+
+enum ProjectStatus {
+  ACTIVE
+  ON_HOLD
+  COMPLETED
+}
+
+enum TicketPriority {
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
+enum TicketStatus {
+  OPEN
+  IN_PROGRESS
+  RESOLVED
+  BREACHED
+}
+
+model Organization {
+  id             String     @id @default(cuid())
+  name           String
+  slug           String     @unique
+  slaTargetHours Int        @default(24)
+  createdAt      DateTime   @default(now())
+
+  users          User[]
+  projects       Project[]
+  tickets        Ticket[]
+  auditLogs      AuditLog[]
+}
+
+model User {
+  id              String       @id @default(cuid())
+  email           String       @unique
+  passwordHash    String
+  name            String
+  role            Role         @default(CLIENT)
+  organizationId  String
+  createdAt       DateTime     @default(now())
+
+  organization    Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  createdTickets  Ticket[]     @relation("TicketCreator")
+  assignedTickets Ticket[]     @relation("TicketAssignee")
+  auditLogs       AuditLog[]
+
+  @@index([organizationId])
+}
+
+model Project {
+  id             String        @id @default(cuid())
+  name           String
+  description    String
+  status         ProjectStatus @default(ACTIVE)
+  organizationId String
+  createdAt      DateTime      @default(now())
+
+  organization   Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  tickets        Ticket[]
+
+  @@index([organizationId, status])
+}
+
+model Ticket {
+  id             String         @id @default(cuid())
+  title          String
+  description    String
+  priority       TicketPriority @default(MEDIUM)
+  status         TicketStatus   @default(OPEN)
+  dueAt          DateTime
+  resolvedAt     DateTime?
+  projectId      String
+  organizationId String
+  assigneeId     String?
+  createdById    String
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+
+  project        Project        @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  organization   Organization   @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  assignee       User?          @relation("TicketAssignee", fields: [assigneeId], references: [id], onDelete: SetNull)
+  createdBy      User           @relation("TicketCreator", fields: [createdById], references: [id], onDelete: Restrict)
+
+  @@index([organizationId, status, dueAt])
+  @@index([projectId])
+}
+
+model AuditLog {
+  id             String       @id @default(cuid())
+  action         String
+  entityType     String
+  entityId       String
+  actorId        String
+  organizationId String
+  metadata       Json
+  createdAt      DateTime     @default(now())
+
+  actor          User         @relation(fields: [actorId], references: [id], onDelete: Restrict)
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@index([organizationId, createdAt])
+}

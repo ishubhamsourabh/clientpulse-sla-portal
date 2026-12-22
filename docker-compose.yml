@@ -1,0 +1,68 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: clientpulse-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: clientpulse
+      POSTGRES_PASSWORD: clientpulse_dev_password
+      POSTGRES_DB: clientpulse
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U clientpulse -d clientpulse"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: clientpulse-backend
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      PORT: 4000
+      DATABASE_URL: postgresql://clientpulse:clientpulse_dev_password@postgres:5432/clientpulse?schema=public
+      JWT_SECRET: clientpulse-docker-compose-jwt-secret-change-in-prod
+      JWT_EXPIRES_IN: 1d
+      CORS_ORIGIN: http://localhost:3000
+      COOKIE_SAMESITE: lax
+      COOKIE_SECURE: "false"
+    ports:
+      - "4000:4000"
+    command: >
+      sh -c "npx prisma migrate deploy && npx prisma db seed && node dist/server.js"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:4000/api/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        NEXT_PUBLIC_API_URL: http://localhost:4000/api
+    container_name: clientpulse-frontend
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      NEXT_PUBLIC_API_URL: http://localhost:4000/api
+      INTERNAL_API_URL: http://backend:4000/api
+    ports:
+      - "3000:3000"
+
+volumes:
+  postgres_data:
